@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-a+Fk5rjY/A949VJm/ka0ZKUh1fE3/tVqp4qNYa5b71k='; style-src 'sha256-sbTT4KUZ6QIlVHXbMaVjHdh9ExRCEvJiBDX8nw79u2E='; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Unhl7TntRF4pRK9O8qCeboNTEUrXgA4BEbuxc18jb2o='; style-src 'sha256-sbTT4KUZ6QIlVHXbMaVjHdh9ExRCEvJiBDX8nw79u2E='; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Card</title>
 <style>
 /* A blank card viewer. It contains no personal details: a card appears only when
@@ -50,7 +50,7 @@ html,body{margin:0;background:var(--desk);color:var(--text);font:18px/1.5 CG,Geo
 (async () => {
   // Public keys of the phones allowed to make cards (base64 SPKI, ECDSA P-256).
   // Public keys are safe to publish: they can only check signatures, never make them.
-  const PUBLIC_KEYS = [];
+  const PUBLIC_KEYS = ["MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7EVE+a56OieHMYUFvIiUhxmSoUfonM+yPDf0Jk34RFCnCXxrwG++6nGAx0vIN2sSAalEGqLPRWd2iH88QGdWVg=="];
 
   const $ = id => document.getElementById(id);
   const show = (title, sub) => {
