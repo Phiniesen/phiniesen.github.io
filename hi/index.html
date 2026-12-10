@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-a+Fk5rjY/A949VJm/ka0ZKUh1fE3/tVqp4qNYa5b71k='; style-src 'sha256-sbTT4KUZ6QIlVHXbMaVjHdh9ExRCEvJiBDX8nw79u2E='; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Card</title>
+<style>
+/* A blank card viewer. It contains no personal details: a card appears only when
+   the link carries details signed by the owner's phone (see the script). */
+@font-face{font-family:CG;src:url(../fonts/cg-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:CG;src:url(../fonts/cg-700.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:CG;src:url(../fonts/cg-500.woff2) format("woff2");font-weight:500;font-display:swap}
+:root{color-scheme:dark;--desk:#0d0d0e;--card:#1c1b1c;--ink:#ece6da;--red:#e1251b;--soft:#8d877c;--line:#333132;--text:#e9e4d8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--desk);color:var(--text);font:18px/1.5 CG,Georgia,serif;overflow-x:clip}
+.wrap{max-width:560px;margin:0 auto;padding:clamp(28px,8vw,72px) max(6vw,18px) 56px}
+.card{position:relative;aspect-ratio:7/4;background:var(--card);color:var(--ink);border-radius:3px;overflow:hidden;box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 0 0 1px #2a2829,0 22px 40px -18px rgba(0,0,0,.9);text-transform:uppercase;container-type:inline-size}
+.eng{text-shadow:0 -1px 0 rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.06)}
+.tl{position:absolute;top:7cqw;left:7cqw;font-size:clamp(10px,2.6cqw,13px);letter-spacing:.14em;font-weight:700;text-transform:none}
+.mid{position:absolute;inset:4cqw 0 18cqw 0;display:grid;place-content:center;text-align:center;padding:0 6cqw}
+.nm{font-size:clamp(18px,6.2cqw,32px);letter-spacing:.3em;margin:0 0 0 .3em;font-weight:700;line-height:1.1;color:var(--red);overflow-wrap:anywhere}
+.ti{font-size:clamp(10px,2.7cqw,14px);letter-spacing:.22em;margin-top:2.4cqw;font-weight:600}
+.bt{position:absolute;bottom:6.5cqw;left:0;right:0;text-align:center;font-size:clamp(10px,2.6cqw,13px);line-height:1.55;letter-spacing:.14em;font-weight:700;text-transform:none}
+.msg .nm{color:var(--ink);letter-spacing:.2em;font-size:clamp(14px,4.4cqw,22px)}
+.links{margin-top:clamp(36px,9vw,56px);border-top:1px solid var(--line)}
+.row{display:flex;align-items:baseline;gap:14px;min-height:62px;padding:16px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--text);text-decoration:none;font:inherit;width:100%;text-align:left;cursor:pointer}
+.row:hover,.row:focus-visible{color:#fff;outline:none;box-shadow:inset 0 0 0 1px var(--soft)}
+.site{flex:none;width:9.2em;font:700 13px/1.2 CG,Georgia,serif;letter-spacing:.22em;text-transform:uppercase}
+.handle{flex:1;color:var(--soft);font-size:19px;overflow-wrap:anywhere}
+.go{flex:none;color:var(--soft);font-size:20px}
+.note{margin-top:28px;font-size:14px;color:var(--soft)}
+[hidden]{display:none!important}
+@media (max-width:380px){.site{width:8.6em;font-size:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <article class="card" id="card" aria-live="polite">
+    <div class="tl eng" id="c-tl"></div>
+    <div class="mid"><p class="nm eng" id="c-name"></p><div class="ti eng" id="c-title"></div></div>
+    <div class="bt eng" id="c-bottom"></div>
+  </article>
+  <nav class="links" id="links" aria-label="Say hi" hidden></nav>
+  <p class="note" id="note" hidden>This card came from a tap. Save it now: the link won't be shown in your address bar.</p>
+</div>
+<script>
+(async () => {
+  // Public keys of the phones allowed to make cards (base64 SPKI, ECDSA P-256).
+  // Public keys are safe to publish: they can only check signatures, never make them.
+  const PUBLIC_KEYS = [];
+
+  const $ = id => document.getElementById(id);
+  const show = (title, sub) => {
+    $("card").classList.add("msg");
+    $("c-name").textContent = title;
+    $("c-title").textContent = sub || "";
+  };
+  const b64 = s => {
+    s = s.replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  };
+  const IG = /^[A-Za-z0-9._]{1,30}$/, SNAP = /^[A-Za-z][A-Za-z0-9._-]{2,14}$/, WA = /^[1-9][0-9]{6,14}$/;
+  const str = (v, max) => typeof v === "string" && v.length <= max ? v : null;
+
+  // Read the link (or, after a reload, the copy kept in this tab only).
+  let token = location.hash.slice(1);
+  if (token) {
+    try { sessionStorage.setItem("tapcard", token); } catch (e) {}
+    history.replaceState(null, "", location.pathname);   // take the details out of the address bar
+  } else {
+    try { token = sessionStorage.getItem("tapcard") || ""; } catch (e) { token = ""; }
+  }
+  if (!token) { show("Nothing here"); return; }
+
+  const m = /^v1\.([A-Za-z0-9_-]{8,1400})\.([A-Za-z0-9_-]{86})$/.exec(token);
+  if (!m || !window.crypto || !crypto.subtle) { show("Card not verified", "Ask for a new tap"); return; }
+
+  let payload, sig, ok = false;
+  try { payload = b64(m[1]); sig = b64(m[2]); } catch (e) { show("Card not verified", "Ask for a new tap"); return; }
+  for (const k of PUBLIC_KEYS) {
+    try {
+      const key = await crypto.subtle.importKey("spki", b64(k.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")),
+        { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+      if (await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, payload)) { ok = true; break; }
+    } catch (e) {}
+  }
+  if (!ok) { show("Card not verified", "Ask for a new tap"); return; }
+
+  let d;
+  try { d = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload)); } catch (e) { show("Card not verified"); return; }
+  if (!d || d.v !== 1) { show("Card not verified"); return; }
+  if (typeof d.exp === "number" && Date.now() > d.exp * 1000) {
+    try { sessionStorage.removeItem("tapcard"); } catch (e) {}
+    show("This card expired", "Ask for a new tap");
+    return;
+  }
+
+  const name = str(d.n, 40), tag = str(d.t, 60) || "";
+  const w = typeof d.w === "string" && WA.test(d.w) ? d.w : "";
+  const i = typeof d.i === "string" && IG.test(d.i) ? d.i : "";
+  const s = typeof d.s === "string" && SNAP.test(d.s) ? d.s : "";
+  if (!name || !(w || i || s)) { show("Card not verified"); return; }
+
+  // Verified: draw the card. Everything is set as plain text.
+  document.title = name;
+  $("c-name").textContent = name;
+  $("c-title").textContent = tag;
+  if (w) $("c-tl").textContent = "+" + w;
+  const bottom = $("c-bottom");
+  for (const h of [i && "@" + i, s].filter(Boolean)) { const div = document.createElement("div"); div.textContent = h; bottom.appendChild(div); }
+
+  const rows = [
+    w && { site: "WhatsApp", handle: "+" + w, url: "https://wa.me/" + w },
+    i && { site: "Instagram", handle: "@" + i, url: "https://www.instagram.com/" + i + "/" },
+    s && { site: "Snapchat", handle: s, url: "https://www.snapchat.com/add/" + s }
+  ].filter(Boolean);
+  const nav = $("links");
+  const add = (tag, label, handle, attrs) => {
+    const el = document.createElement(tag);
+    el.className = "row";
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    const a = document.createElement("span"); a.className = "site"; a.textContent = label;
+    const b = document.createElement("span"); b.className = "handle"; b.textContent = handle;
+    const c = document.createElement("span"); c.className = "go"; c.setAttribute("aria-hidden", "true"); c.textContent = "›";
+    el.append(a, b, c);
+    nav.appendChild(el);
+    return el;
+  };
+  for (const r of rows) add("a", r.site, r.handle, { href: r.url, rel: "noopener noreferrer" });
+
+  // Save contact: a standard contact file, made here in the browser.
+  const esc = v => String(v).replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+  const vcard = ["BEGIN:VCARD", "VERSION:3.0", "N:;" + esc(name) + ";;;", "FN:" + esc(name),
+    w && "TEL;TYPE=CELL:+" + w,
+    i && "URL;TYPE=Instagram:https://www.instagram.com/" + i + "/",
+    s && "URL;TYPE=Snapchat:https://www.snapchat.com/add/" + s,
+    "END:VCARD"].filter(Boolean).join("\r\n") + "\r\n";
+  const save = add("button", "Save contact", "Add to your phone's contacts", { type: "button" });
+  save.addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([vcard], { type: "text/vcard" }));
+    a.download = (name.replace(/[^A-Za-z0-9 ]/g, "").trim() || "contact") + ".vcf";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  nav.hidden = false;
+  $("note").hidden = false;
+})();
+</script>
+</body>
+</html>
